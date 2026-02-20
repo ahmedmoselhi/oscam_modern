@@ -77,3 +77,19 @@ Contributions are welcome. If you want to help improve OSCam:
   visit the [support forum](https://board.streamboard.tv/forum/).
 - For configuration guides and examples, FAQs, and detailed documentation, see the
   [OSCam wiki](https://git.streamboard.info/common/oscam/-/wikis/home).
+
+
+WebIf script integration example
+================================
+
+This repository now includes an example helper script at:
+
+`Distribution/scripts/cccam_import_to_oscam.sh`
+
+It can be used from OSCam WebIf Script page (`/script.html`) by setting
+`httpscript` in `oscam.conf` to the directory where this script is deployed,
+then running it from the dropdown.
+
+The script fetches CCcam/Newcamd lines from several public pages, converts
+those lines to OSCam `[reader]` entries, and writes the resulting server list
+to common `oscam.server` target paths used by embedded images.
