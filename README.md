@@ -77,3 +77,61 @@ Contributions are welcome. If you want to help improve OSCam:
   visit the [support forum](https://board.streamboard.tv/forum/).
 - For configuration guides, FAQs, and detailed documentation, see the
   [OSCam wiki](https://git.streamboard.tv/common/oscam/-/wikis/home).
+
+
+Dependencies
+============
+
+OSCam-Emu by default do not depend on external libraries except when compilation
+with SSL is requested. In that case openssl (libcrypto) library must be
+installed.
+
+OSCam-Emu supports building with the following external dependencies:
+  - libcrypto (libssl) - 'make USE_LIBCRYPTO=1'
+  - libusb             - 'make USE_LIBUSB=1'
+  - PCSC               - 'make USE_PCSC=1'
+  - SH4 STAPI support  - 'make USE_STAPI=1'
+  - SH4 STAPI5 support - 'make USE_STAPI5=1'
+  - Coolapi support    - 'make USE_COOLAPI=1'
+  - AZBOX support      - 'make USE_AZBOX=1'
+
+For STAPI support you need to download liboscam_stapi.a library and place
+it in stapi directory under oscam/ root dir.
+
+For STAPI5 support you need to download liboscam_stapi5.a library and place
+it in stapi directory under oscam/ root dir.
+
+For more information and examples on using the build system, run `make help`.
+
+
+Help and Support
+================
+
+man pages and configuration examples are in Distribution/doc directory.
+
+You may visit our GitHub system for tracking and filling bug reports.
+   https://github.com/oscam-mirror/oscam-emu/issues/new
+
+If you experience any problems with OSCam, feel free to post in our support
+forum under (mainly German and English language) at:
+   https://github.com/oscam-mirror/oscam-emu/discussions
+
+Configuration wiki:
+   https://wiki.streamboard.tv/wiki/OSCam/de/Config/oscam.conf
+
+WebIf script integration example
+================================
+
+This repository now includes an example helper script at:
+
+`Distribution/scripts/cccam_import_to_oscam.sh`
+
+It can be used from OSCam WebIf Script page (`/script.html`) by setting
+`httpscript` in `oscam.conf` to the directory where this script is deployed,
+then running it from the dropdown.
+
+The script fetches CCcam/Newcamd lines from several public pages, converts
+those lines to OSCam `[reader]` entries, and writes the resulting server list
+to common `oscam.server` target paths used by embedded images.
+
+>>>>>>> 451c8cc1 (Add free cccam server generation script (enhanced from zoom panel))
