@@ -319,11 +319,18 @@ elseif (HAVE_PTHREAD)
 	message(STATUS "  no pthread found. No smartreader ")
 endif (HAVE_PTHREAD)
 
+execute_process (COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/config.sh --enabled WITH_EMU OUTPUT_VARIABLE CONFIG_WITH_EMU OUTPUT_STRIP_TRAILING_WHITESPACE)
+if (CONFIG_WITH_EMU MATCHES "Y" AND NOT WITH_EMU EQUAL 1)
+	add_definitions ("-DWITH_EMU")
+	set (WITH_EMU "1")
+	message (STATUS "  EMU is added by config compiling with EMU")
+endif (CONFIG_WITH_EMU MATCHES "Y" AND NOT WITH_EMU EQUAL 1)
+
 if (NOT DEFINED HAVE_LIBCRYPTO)
-	if (NOT WITH_SSL EQUAL 1)
+	if (NOT WITH_SSL EQUAL 1 AND NOT WITH_EMU EQUAL 1)
 		set (HAVE_LIBCRYPTO 0)
-		message (STATUS "  libcrypto not requested (use -DWITH_SSL=1 or -DHAVE_LIBCRYPTO=1)")
-	endif (NOT WITH_SSL EQUAL 1)
+		message (STATUS "  libcrypto not requested (use -DWITH_SSL=1, -DWITH_EMU=1, or -DHAVE_LIBCRYPTO=1)")
+	endif (NOT WITH_SSL EQUAL 1 AND NOT WITH_EMU EQUAL 1)
 endif (NOT DEFINED HAVE_LIBCRYPTO)
 
 check_include_file ("openssl/aes.h" HAVE_LIBCRYPTO)
@@ -630,13 +637,6 @@ endif (CONFIG_STREAMRELAY MATCHES "Y" OR MODULE_STREAMRELAY EQUAL 1)
 
 # Manage config.h based on command line parameters
 # Manipulate config file based on given parameters and read unset parameters
-
-execute_process (COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/config.sh --enabled WITH_EMU OUTPUT_VARIABLE CONFIG_WITH_EMU OUTPUT_STRIP_TRAILING_WHITESPACE)
-if (CONFIG_WITH_EMU MATCHES "Y" AND NOT WITH_EMU EQUAL 1)
-	add_definitions ("-DWITH_EMU")
-	set (WITH_EMU "1")
-	message (STATUS "  EMU is added by config compiling with EMU")
-endif (CONFIG_WITH_EMU MATCHES "Y" AND NOT WITH_EMU EQUAL 1)
 
 if (WITH_EMU)
 	execute_process (COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/config.sh --enabled WITH_SOFTCAM OUTPUT_VARIABLE CONFIG_WITH_SOFTCAM OUTPUT_STRIP_TRAILING_WHITESPACE)
