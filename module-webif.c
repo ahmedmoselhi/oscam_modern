@@ -837,6 +837,8 @@ static char *send_oscam_config_global(struct templatevars *vars, struct uriparam
 	tpl_addVar(vars, TPLADD, cccam_cfg.enabled ? "CCCAMCFGENABLED1" : "CCCAMCFGENABLED0", "selected");
 	tpl_addVar(vars, TPLADD, cccam_cfg.save ? "CCCAMCFGSAVE1" : "CCCAMCFGSAVE0", "selected");
 	tpl_addVar(vars, TPLADD, cccam_cfg.repetitions_forced ? "CCCAMCFGREPETITIONS1" : "CCCAMCFGREPETITIONS0", "selected");
+	tpl_addVar(vars, TPLADD, "CCCAMCFGFALLBACKCHECKED", cccam_cfg.fallback ? "checked" : "");
+	tpl_addVar(vars, TPLADD, "CCCAMCFGINACTIVITYCHECKED", cccam_cfg.inactivity ? "" : "checked");
 	tpl_addVar(vars, TPLADD, "CCCAMCFGPATH", xml_encode(vars, cccam_cfg.path));
 	tpl_printf(vars, TPLADD, "CCCAMCFGDELAY", "%u", cccam_cfg.reconnect_delay);
 	tpl_printf(vars, TPLADD, "CCCAMCFGATTEMPTS", "%u", cccam_cfg.reconnect_attempts);
@@ -2839,6 +2841,10 @@ static char *send_oscam_reader_config(struct templatevars *vars, struct uriparam
 
 	// Disable Serverfilter
 	tpl_addVar(vars, TPLADD, "DISABLESERVERFILTERCHECKED", (rdr->ncd_disable_server_filt == 1) ? "checked" : "");
+
+	// Newcamd stealth
+	tpl_printf(vars, TPLADD, "TMP", "NDCSTEALTHSELECTED%d", rdr->ncd_stealth);
+	tpl_addVar(vars, TPLADD, tpl_getVar(vars, "TMP"), "selected");
 
 #ifdef MODULE_GHTTP
 	// Use SSL

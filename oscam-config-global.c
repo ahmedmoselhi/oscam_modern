@@ -488,19 +488,25 @@ void cccam_cfg_get(struct s_cccam_cfg *options)
 	cccam_cfg_unlock_options(&previous);
 }
 
-static void cccam_cfg_bool_fn(const char *token, char *value, void *setting, FILE *f)
+static void cccam_cfg_bool_fn(const char *token, char *value, void *setting, long def, FILE *f)
 {
 	bool *flag = setting;
 	sigset_t previous;
 	cccam_cfg_lock_options(&previous);
 	if(value)
 	{
-		if(*value && strcmp(value, "0") && strcmp(value, "1"))
-			{ fprintf(stderr, "WARNING: %s requires 0 or 1.\n", token); }
-		*flag = !strcmp(value, "1");
+		if(!*value)
+			{ *flag = def ? true : false; }
+		else if(strcmp(value, "0") && strcmp(value, "1"))
+		{
+			fprintf(stderr, "WARNING: %s requires 0 or 1.\n", token);
+			*flag = def ? true : false;
+		}
+		else
+			{ *flag = !strcmp(value, "1"); }
 	}
-	else if(*flag || cfg.http_full_cfg)
-		{ fprintf_conf(f, token, "%d\n", *flag); }
+	else if(*flag != (def ? true : false) || cfg.http_full_cfg)
+		{ fprintf_conf(f, token, "%d\n", *flag ? 1 : 0); }
 	cccam_cfg_unlock_options(&previous);
 }
 
@@ -553,12 +559,14 @@ static const struct config_list global_opts[] =
 	DEF_OPT_UINT32("ecmbin_start_byte", OFS(ecm_logging.bin_start), 0),
 	DEF_OPT_UINT32("ecmbin_end_byte", OFS(ecm_logging.bin_end), 0),
 #ifdef WITH_CCCAM_CFG
-	DEF_OPT_FUNC("cccam_cfg_enabled", OFS(cccam_cfg.enabled), cccam_cfg_bool_fn),
+	DEF_OPT_FUNC_X("cccam_cfg_enabled", OFS(cccam_cfg.enabled), cccam_cfg_bool_fn, 1),
 	DEF_OPT_FUNC("cccam_cfg_path", OFS(cccam_cfg.path), cccam_cfg_path_fn),
-	DEF_OPT_FUNC("cccam_cfg_save", OFS(cccam_cfg.save), cccam_cfg_bool_fn),
-	DEF_OPT_FUNC("cccam_cfg_repetitions_forced", OFS(cccam_cfg.repetitions_forced), cccam_cfg_bool_fn),
+	DEF_OPT_FUNC_X("cccam_cfg_save", OFS(cccam_cfg.save), cccam_cfg_bool_fn, 0),
+	DEF_OPT_FUNC_X("cccam_cfg_repetitions_forced", OFS(cccam_cfg.repetitions_forced), cccam_cfg_bool_fn, 0),
 	DEF_OPT_FUNC("cccam_cfg_reconnect_delay", OFS(cccam_cfg.reconnect_delay), cccam_cfg_reconnect_fn),
 	DEF_OPT_FUNC("cccam_cfg_reconnect_attempts", OFS(cccam_cfg.reconnect_attempts), cccam_cfg_reconnect_fn),
+	DEF_OPT_FUNC_X("cccam_cfg_fallback", OFS(cccam_cfg.fallback), cccam_cfg_bool_fn, 0),
+	DEF_OPT_FUNC_X("cccam_cfg_inactivity", OFS(cccam_cfg.inactivity), cccam_cfg_bool_fn, 0),
 #endif
 #ifdef LEDSUPPORT
 	DEF_OPT_INT8("enableled"                       , OFS(enableled)                     , 0),

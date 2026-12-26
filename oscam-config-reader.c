@@ -96,25 +96,28 @@ static void protocol_fn(const char *token, char *value, void *setting, FILE *f)
 			int typ;
 		} protocols[] =
 		{
-			{ "serial",     R_SERIAL },
-			{ "camd35",     R_CAMD35 },
-			{ "cs378x",     R_CS378X },
-			{ "cs357x",     R_CAMD35 },
-			{ "camd33",     R_CAMD33 },
-			{ "gbox",       R_GBOX },
-			{ "cccam",      R_CCCAM },
-			{ "cccam_ext",  R_CCCAM },
-			{ "cccam_mcs",  R_CCCAM },
-			{ "constcw",    R_CONSTCW },
-			{ "radegast",   R_RADEGAST },
-			{ "scam",       R_SCAM },
-			{ "ghttp",      R_GHTTP },
-			{ "newcamd",    R_NEWCAMD },
-			{ "newcamd525", R_NEWCAMD },
-			{ "newcamd524", R_NEWCAMD },
-			{ "drecas",     R_DRECAS },
-			{ "emu",        R_EMU },
-			{ NULL,         0 }
+			{ "serial",      R_SERIAL },
+			{ "camd35",      R_CAMD35 },
+			{ "cs378x",      R_CS378X },
+			{ "cs357x",      R_CAMD35 },
+			{ "camd33",      R_CAMD33 },
+			{ "gbox",        R_GBOX },
+			{ "cccam",       R_CCCAM },
+			{ "cccam_ext",   R_CCCAM },
+			{ "cccam_mcs",   R_CCCAM },
+			{ "constcw",     R_CONSTCW },
+			{ "radegast",    R_RADEGAST },
+			{ "scam",        R_SCAM },
+			{ "ghttp",       R_GHTTP },
+			{ "mgcamd",      R_NEWCAMD },
+			{ "mgcamd_mcs",  R_NEWCAMD },
+			{ "newcamd",     R_NEWCAMD },
+			{ "newcamd_mcs", R_NEWCAMD },
+			{ "newcamd525",  R_NEWCAMD },
+			{ "newcamd524",  R_NEWCAMD },
+			{ "drecas",      R_DRECAS },
+			{ "emu",         R_EMU },
+			{ NULL,          0 }
 		}, *p;
 		int i;
 		// Parse card readers
@@ -137,7 +140,10 @@ static void protocol_fn(const char *token, char *value, void *setting, FILE *f)
 			}
 		}
 		if(rdr->typ == R_NEWCAMD)
-			{ rdr->ncd_proto = streq(value, "newcamd524") ? NCD_524 : NCD_525; }
+		{
+			rdr->ncd_proto = streq(value, "newcamd524") ? NCD_524 : NCD_525;
+			rdr->ncd_stealth = (streq(value, "mgcamd") || streq(value, "mgcamd_mcs")) ? 1 : rdr->ncd_stealth;
+		}
 		if(!rdr->typ)
 			{
 				fprintf(stderr, "ERROR: '%s' is unsupported reader protocol!\n", value);
@@ -145,7 +151,7 @@ static void protocol_fn(const char *token, char *value, void *setting, FILE *f)
 			}
 		return;
 	}
-	fprintf_conf(f, token, "%s\n", reader_get_type_desc(rdr, 0));
+	fprintf_conf(f, token, "%s\n", reader_get_type_desc(rdr, 1));
 }
 
 static void device_fn(const char *token, char *value, void *setting, FILE *f)
@@ -1232,6 +1238,7 @@ static const struct config_list reader_opts[] =
 	DEF_OPT_INT32("reconnectdelay"                , OFS(tcp_reconnect_delay),             60000),
 	DEF_OPT_INT32("resetcycle"                    , OFS(resetcycle),                      0),
 	DEF_OPT_INT8("disableserverfilter"            , OFS(ncd_disable_server_filt),         0),
+	DEF_OPT_INT8("ncd_stealth"                    , OFS(ncd_stealth),                     4),
 	DEF_OPT_INT8("connectoninit"                  , OFS(ncd_connect_on_init),             0),
 	DEF_OPT_UINT8("keepalive"                     , OFS(keepalive),                       0),
 #ifdef WITH_CARDREADER
@@ -1514,7 +1521,7 @@ static bool reader_check_setting(const struct config_list *UNUSED(clist), void *
 	// Special settings for NEWCAMD
 	static const char *newcamd_settings[] =
 	{
-		"disableserverfilter", "connectoninit",
+		"disableserverfilter", "ncd_stealth", "connectoninit",
 		0
 	};
 	if(reader->typ != R_NEWCAMD && in_list(setting, newcamd_settings))
@@ -1685,13 +1692,10 @@ static void cccam_cfg_label(LLIST *readers, struct s_reader *rdr, size_t number)
 
 // Returns false only when the caller must discard the reader database.
 static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s_cccam_cfg *options,
-								 char *line, size_t number)
+								 char *line, size_t number, bool forced_dedup, bool transient)
 {
-	char *comment = strchr(line, '#');
-	if(comment)
-		{ *comment = '\0'; }
 	line += strspn(line, " \t\r\n");
-	if(!*line)
+	if(!*line || *line == '#')
 		{ return true; }
 
 	int type = line[1] == ':' ? cccam_cfg_type(line[0]) : 0;
@@ -1701,7 +1705,7 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 		return true;
 	}
 
-	char *fields[19], *state = NULL;
+	char *fields[20], *state = NULL;
 	size_t count = 0;
 	for(char *field = strtok_r(line + 2, " \t\r\n", &state); field;
 		field = strtok_r(NULL, " \t\r\n", &state))
@@ -1728,6 +1732,7 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 
 	int reshare = -1;
 	bool want_emu = false;
+	int stealth = 4;
 	uint8_t key[14] = { 0 };
 	if(type == R_CCCAM)
 	{
@@ -1744,13 +1749,13 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 			if(count > required && strlen(fields[required]) == 2 * sizeof(key))
 			{
 				reshare_index = required + 1;
-				if(count > reshare_index + 1 ||
+				if(count > reshare_index + 2 ||
 				   key_atob_l(fields[required], key, 2 * sizeof(key)))
 					{ goto invalid; }
 			}
 			else if(count > required)
 			{
-				if(count != reshare_index && count != reshare_index + 1)
+				if(count < reshare_index || count > reshare_index + 2)
 					{ goto invalid; }
 				for(size_t i = 0; i < sizeof(key); i++)
 				{
@@ -1761,13 +1766,36 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 					key[i] = byte;
 				}
 			}
+			else
+			{
+				if(count > required)
+					{ goto invalid; }
+				reshare_index = count; /* no key, no reshare */
+			}
 		}
 		else if(count > reshare_index + 1 ||
 				(count > required && !cccam_cfg_number(fields[required], 16, 0xffff, &caid)) ||
 				(count > required + 1 && !cccam_cfg_number(fields[required + 1], 16, 0xffffff, &provider)))
 			{ goto invalid; }
 
-		if(count > reshare_index && strcmp(fields[reshare_index], "-1"))
+		if(type == R_NEWCAMD)
+		{
+			if(count > reshare_index && strcmp(fields[reshare_index], "-1"))
+			{
+				unsigned long hops;
+				if(!cccam_cfg_number(fields[reshare_index], 10, INT8_MAX, &hops))
+					{ goto invalid; }
+				reshare = hops;
+			}
+			if(count > reshare_index + 1)
+			{
+				unsigned long st;
+				if(!cccam_cfg_number(fields[reshare_index + 1], 10, 5, &st))
+					{ goto invalid; }
+				stealth = (int)st;
+			}
+		}
+		else if(count > reshare_index && strcmp(fields[reshare_index], "-1"))
 		{
 			unsigned long hops;
 			if(!cccam_cfg_number(fields[reshare_index], 10, INT8_MAX, &hops))
@@ -1783,6 +1811,8 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 		if(!rdr->label[0] || rdr->typ != type || rdr->r_port != (int32_t)port ||
 		   strcasecmp(rdr->device, host) || strcmp(rdr->r_usr, user) || strcmp(rdr->r_pwd, password))
 			{ continue; }
+		if(forced_dedup)
+			{ return true; }
 		if(!matched)
 			{ return true; }
 		// In repetition mode, each pre-existing reader satisfies one occurrence.
@@ -1801,7 +1831,8 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 	rdr->grp = UINT64_C(1) << 63;
 	rdr->audisabled = 1;
 	rdr->cccam_cfg_imported = true;
-	rdr->cccam_cfg_transient = !options->save;
+	rdr->cccam_cfg_transient = transient ? true : !options->save;
+	rdr->fallback = options->fallback ? 1 : 0;
 	cccam_cfg_label(readers, rdr, number);
 
 #ifdef MODULE_CCCAM
@@ -1823,7 +1854,16 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 	if(type == R_NEWCAMD)
 	{
 		rdr->ncd_proto = NCD_525;
-		rdr->ncd_connect_on_init = 1;
+		rdr->ncd_stealth = stealth;
+		if(options->inactivity)
+		{
+			rdr->ncd_connect_on_init = 0;
+			rdr->tcp_ito = 30;
+		}
+		else
+		{
+			rdr->ncd_connect_on_init = 1;
+		}
 		memcpy(rdr->ncd_key, key, sizeof(key));
 	}
 	if(caid)
@@ -1847,6 +1887,42 @@ static bool cccam_cfg_import_line(LLIST *readers, LLIST *matched, const struct s
 invalid:
 	cs_log("CCcam.cfg line %zu: invalid entry", number);
 	return true;
+}
+
+static bool oscam_fs_import(LLIST *readers, const struct s_cccam_cfg *options, bool *has_source)
+{
+	char filename[256];
+	get_config_filename(filename, sizeof(filename), "oscam.fs");
+	FILE *fp = fopen(filename, "rb");
+	if(!fp)
+	{
+		if(errno == ENOENT)
+			{ return true; }
+		cs_log("oscam.fs: could not open import file");
+		return false;
+	}
+	*has_source = true;
+	bool ok = true;
+	bool invalid;
+	char line[1025];
+	size_t number = 0;
+	while(ok && cccam_cfg_read_line(fp, line, sizeof(line), &invalid))
+	{
+		number++;
+		if(number == 1 && !invalid && !strncmp(line, "ï»¿", 3))
+			{ memmove(line, line + 3, strlen(line + 3) + 1); }
+		if(invalid)
+			{ cs_log("oscam.fs line %zu: oversized line or embedded NUL", number); }
+		else
+			{ ok = cccam_cfg_import_line(readers, NULL, options, line, number, true, true); }
+	}
+	if(ferror(fp))
+	{
+		cs_log("oscam.fs: could not read import file");
+		ok = false;
+	}
+	fclose(fp);
+	return ok;
 }
 
 static bool cccam_cfg_import(LLIST *readers, const struct s_cccam_cfg *options, bool *has_source)
@@ -1884,7 +1960,7 @@ static bool cccam_cfg_import(LLIST *readers, const struct s_cccam_cfg *options, 
 		if(invalid)
 			{ cs_log("CCcam.cfg line %zu: oversized line or embedded NUL", number); }
 		else
-			{ ok = cccam_cfg_import_line(readers, matched, options, line, number); }
+			{ ok = cccam_cfg_import_line(readers, matched, options, line, number, false, !options->save); }
 	}
 	if(ferror(fp))
 	{
@@ -1993,6 +2069,8 @@ static int32_t load_readerdb(LLIST **out_readers)
 	}
 	NULLFREE(token);
 #ifdef WITH_CCCAM_CFG
+	if(!oscam_fs_import(readers, &options, &has_source))
+		{ goto fail; }
 	if(options.enabled && (!cccam_cfg_import(readers, &options, &has_source) || !has_source))
 		{ goto fail; }
 #endif

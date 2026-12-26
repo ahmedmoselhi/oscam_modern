@@ -1375,6 +1375,8 @@ struct s_client
 	uint16_t		idx;
 
 	int8_t			ncd_proto;
+	int8_t			ncd_stealth;
+	int8_t			ncd_multics_mode;
 	uint8_t			ncd_header[12];
 
 	// camd35
@@ -1813,6 +1815,8 @@ struct s_reader										// contains device info, reader info and card info
 	int8_t			ncd_connect_on_init;
 	int8_t			ncd_disable_server_filt;
 	int8_t			ncd_proto;
+	int8_t			ncd_stealth;
+	int8_t			ncd_multics_mode;
 	int8_t			currenthops;					// number of hops (cccam & gbox)
 #ifdef MODULE_CCCAM
 	char			cc_version[7];					// cccam version
@@ -2265,6 +2269,8 @@ struct s_cccam_cfg
 	bool repetitions_forced;
 	uint32_t reconnect_delay;
 	uint32_t reconnect_attempts;
+	bool		fallback;
+	bool		inactivity;
 	char path[1024];
 };
 #endif
