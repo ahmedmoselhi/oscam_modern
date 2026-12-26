@@ -557,13 +557,31 @@ const char *reader_get_type_desc(struct s_reader *rdr, int32_t extended)
 		if(rdr->ph.desc)
 			{ desc = rdr->ph.desc; }
 	}
-	if(rdr->typ == R_NEWCAMD && rdr->ncd_proto == NCD_524)
-		{ desc = "newcamd524"; }
+	if(rdr->typ == R_NEWCAMD)
+	{
+		if(rdr->ncd_proto == NCD_524)
+		{
+			desc = "newcamd524";
+		}
+		else if(rdr->ncd_stealth == 1)
+		{
+			if(rdr->ncd_multics_mode)
+				{ desc = "mgcamd_mcs"; }
+			else
+				{ desc = "mgcamd"; }
+		}
+		else if(rdr->ncd_multics_mode)
+		{
+			desc = "newcamd_mcs";
+		}
+	}
 	else if(rdr->typ == R_CCCAM)
 	{
 		desc = "cccam";
-		if(extended && cccam_client_extended_mode(rdr->client)) desc = "cccam_ext";
-		if(cccam_client_multics_mode(rdr->client)) desc = "cccam_mcs";
+		if(extended && cccam_client_extended_mode(rdr->client))
+			{ desc = "cccam_ext"; }
+		else if(cccam_client_multics_mode(rdr->client))
+			{ desc = "cccam_mcs"; }
 	}
 	return desc;
 }

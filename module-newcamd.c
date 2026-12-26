@@ -22,7 +22,6 @@
 const int32_t CWS_NETMSGSIZE = 1024; // csp 0.8.9 (default: 400). This is CWS_NETMSGSIZE. The old default was 240
 int32_t portion_sid_num = 0;
 
-#define NCD_CLIENT_ID 0x8888
 #define CWS_FIRSTCMDNO 0xE0
 
 typedef enum
@@ -73,6 +72,32 @@ typedef struct custom_data
 
 #define REQ_SIZE 2
 
+static int32_t ndc_id(struct s_client *cl)
+{
+	uint16_t ret;
+	switch(cl->reader->ncd_stealth)
+	{
+	case 1:
+		ret = 0x6D67;  // mgcamd
+		break;
+	case 2:
+		ret = 0x6D63; // "mpcs"
+		break;
+	case 3:
+		ret = 0x6576; // evocamd
+		break;
+	case 4:
+		ret = 0x0000; // generic
+		break;
+	case 5:
+		ret = 0x8888; // OSCam
+		break;
+	default:
+		ret = 0x8181; // NCam
+	}
+	return ret;
+}
+
 static int32_t network_message_send(int32_t handle, uint16_t *netMsgId, uint8_t *buffer, int32_t len,
 									uint8_t *deskey, comm_type_t commType, uint16_t sid, custom_data_t *cd)
 {
@@ -114,7 +139,7 @@ static int32_t network_message_send(int32_t handle, uint16_t *netMsgId, uint8_t 
 	if(sid)
 	{
 		if(cl->reader && cl->reader->ncd_disable_server_filt
-			&& sid != NCD_CLIENT_ID && cl->ncd_proto != NCD_524) // mgclient send header
+			&& sid != ndc_id(cl) && cl->ncd_proto != NCD_524) // mgclient send header
 		{
 			memcpy(netbuf + 4, cl->ncd_header + 4, 7);
 		}
@@ -607,6 +632,21 @@ static int32_t connect_newcamd_server(void)
 		return -2;
 	}
 
+	// detect multics seed
+	uint8_t a = (uint8_t)((keymod[0] ^ 'M') + keymod[1] + keymod[2]);
+	uint8_t b = (uint8_t)(keymod[4] + (keymod[5] ^ 'C') + keymod[6]);
+	uint8_t c = (uint8_t)(keymod[8] + keymod[9] + (keymod[10] ^ 'S'));
+
+	if((a == keymod[3]) && (b == keymod[7]) && (c == keymod[11]))
+	{
+		cl->reader->ncd_multics_mode = 1; // detected multics seed
+		cs_log_dbg(D_READER, "multics seed detected: %s", cl->reader->r_usr);
+	}
+	else
+	{
+		cl->reader->ncd_multics_mode = 0;
+	}
+
 	cs_log_dump_dbg(D_CLIENT, keymod, sizeof(cl->reader->ncd_key), "server init sequence:");
 	nc_des_login_key_get(keymod, cl->reader->ncd_key, sizeof(cl->reader->ncd_key), key);
 
@@ -621,7 +661,7 @@ static int32_t connect_newcamd_server(void)
 	cs_strncpy((char *)buf + idx, (const char *)passwdcrypt, sizeof(buf) - idx);
 
 	network_message_send(handle, 0, buf, idx + cs_strlen((char *)passwdcrypt) + 1, key,
-						COMMTYPE_CLIENT, NCD_CLIENT_ID, NULL);
+						COMMTYPE_CLIENT, ndc_id(cl), NULL);
 
 	// 3.1 Get login answer
 	login_answer = network_cmd_no_data_receive(handle, &cl->ncd_msgid, key, COMMTYPE_CLIENT);

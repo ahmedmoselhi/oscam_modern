@@ -55,6 +55,7 @@
 #include "module-webif-lib.h"
 #include "module-webif-tpl.h"
 #endif
+#include "oscam-config.h"
 #ifdef CW_CYCLE_CHECK
 #include "module-cw-cycle-check.h"
 #endif
@@ -3354,6 +3355,63 @@ static int run_cardreader_card_done_tests(void)
 }
 #endif
 
+
+static int run_cccam_cfg_stealth_tests(void)
+{
+	int failures = 0;
+	struct s_reader *rdr;
+	if(!cs_malloc(&rdr, sizeof(*rdr)))
+	{
+		test_failf("alloc reader failed");
+		return 1;
+	}
+	reader_set_defaults(rdr);
+	if(rdr->ncd_stealth != 4)
+	{
+		test_failf("reader_set_defaults ncd_stealth: got %d expected 4", rdr->ncd_stealth);
+		failures++;
+	}
+	if(rdr->ncd_multics_mode != 0)
+	{
+		test_failf("reader_set_defaults ncd_multics_mode: got %d expected 0", rdr->ncd_multics_mode);
+		failures++;
+	}
+
+	rdr->typ = R_NEWCAMD;
+	rdr->ncd_proto = NCD_524;
+	if(strcmp(reader_get_type_desc(rdr, 0), "newcamd524") != 0)
+	{
+		test_failf("type desc newcamd524: got %s", reader_get_type_desc(rdr, 0));
+		failures++;
+	}
+
+	rdr->ncd_proto = NCD_525;
+	rdr->ncd_stealth = 1;
+	rdr->ncd_multics_mode = 0;
+	if(strcmp(reader_get_type_desc(rdr, 0), "mgcamd") != 0)
+	{
+		test_failf("type desc mgcamd: got %s", reader_get_type_desc(rdr, 0));
+		failures++;
+	}
+
+	rdr->ncd_multics_mode = 1;
+	if(strcmp(reader_get_type_desc(rdr, 1), "mgcamd_mcs") != 0)
+	{
+		test_failf("type desc mgcamd_mcs: got %s", reader_get_type_desc(rdr, 1));
+		failures++;
+	}
+
+	rdr->ncd_stealth = 4;
+	rdr->ncd_multics_mode = 1;
+	if(strcmp(reader_get_type_desc(rdr, 0), "newcamd_mcs") != 0)
+	{
+		test_failf("type desc newcamd_mcs: got %s", reader_get_type_desc(rdr, 0));
+		failures++;
+	}
+
+	free_reader(rdr);
+	return failures;
+}
 /* ========================================================================= */
 /*  Entry point                                                              */
 /* ========================================================================= */
@@ -3415,6 +3473,8 @@ int run_all_tests(void)
 	failures += run_suite("webif: templates & path safety", run_webif_tpl_tests);
 	failures += run_suite("webif: HTTP/URL/XML/CSRF",      run_webif_http_tests);
 #endif
+
+	failures += run_suite("config: cccam cfg stealth",     run_cccam_cfg_stealth_tests);
 
 	printf("Summary: %d failure(s)\n", failures);
 	return failures;
