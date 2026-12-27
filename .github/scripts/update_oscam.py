@@ -4,8 +4,7 @@
 The script preserves the repository's local commits (everything on top of the
 previous upstream tag), drops the old "Update OSCam-Emu (oscam-emu.patch)"
 commit, rebases the local commits onto the new upstream tag, then refreshes and
-applies the requested OSCam-Emu patch variant before replaying the remaining
-local commits.
+applies the OSCam-Emu 803 patch before replaying the remaining local commits.
 """
 
 from __future__ import annotations
@@ -24,11 +23,9 @@ DEFAULT_UPSTREAM_URL = "https://git.streamboard.tv/common/oscam.git"
 DEFAULT_PATCH_REPO_URL = "https://github.com/speedy005/oscam-emu-patch.git"
 DEFAULT_EMU_REPO_URL = "https://github.com/speedy005/Oscam-emu.git"
 
-EMU_BRANCHES = {
-    "803": "emu-803",
-    "802": "emu-802",
-    "standard": "master",
-}
+EMU_VARIANT = "803"
+EMU_BRANCH = "emu-803"
+PATCH_FILENAME = "oscam-emu-803.patch"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -117,23 +114,6 @@ def header_matches_target(fields, target_tag, target_sha):
         )
         is not None
     )
-
-
-def detect_variant(current_patch):
-    fields = parse_patch_header(current_patch) if current_patch else {}
-    branch = fields.get("patch emu branch", "")
-    if branch == "master":
-        return "standard"
-    match = re.search(r"emu-(\d+)", branch)
-    if match:
-        return match.group(1)
-    version = fields.get("patch version", "")
-    if re.search(r"(?:^|-)standard(?:\s|\(|$)", version):
-        return "standard"
-    match = re.search(r"-(\d+)\s*(?:\(|$)", version)
-    if match:
-        return match.group(1)
-    return "803"
 
 
 def latest_upstream_tag(upstream_url):
@@ -295,28 +275,26 @@ def resolve_readme_conflict(path):
 
 def generate_refreshed_patch(
     tmp_dir,
-    variant,
     emu_repo_url,
     target_tag,
     target_sha,
 ):
-    emu_branch = EMU_BRANCHES.get(variant, f"emu-{variant}")
-    emu_ref = f"refs/remotes/oscam-emu-source/{emu_branch}"
+    emu_ref = f"refs/remotes/oscam-emu-source/{EMU_BRANCH}"
     git(
         "fetch",
         "--no-tags",
         "--force",
         emu_repo_url,
-        f"+refs/heads/{emu_branch}:{emu_ref}",
+        f"+refs/heads/{EMU_BRANCH}:{emu_ref}",
     )
     emu_sha = git("rev-parse", emu_ref).stdout.strip()
-    patch_version = f"2.26.12-{target_tag}-{variant}"
+    patch_version = f"2.26.12-{target_tag}-{EMU_VARIANT}"
     version_match = re.search(
         r'#define\s+CS_VERSION\s+"([^"]+)"',
         git("show", f"{target_sha}:globals.h").stdout,
     )
     if version_match:
-        patch_version = f"{version_match.group(1)}-{variant}"
+        patch_version = f"{version_match.group(1)}-{EMU_VARIANT}"
 
     worktree = tmp_dir / "emu-merge"
     git("worktree", "add", "--detach", str(worktree), target_sha)
@@ -379,13 +357,13 @@ def generate_refreshed_patch(
             f"{datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
             f"patch base commit: {target_sha}\n"
             f"patch emu repository url: {emu_repo_url}\n"
-            f"patch emu branch: {emu_branch}\n"
+            f"patch emu branch: {EMU_BRANCH}\n"
             f"patch emu source commit: {emu_sha}\n"
             "patch refreshed by: github workflow\n"
             "---\n"
         ).encode("utf-8")
         patch_bytes = header + diff
-        source = f"refreshed {emu_branch} ({emu_sha[:8]}) against {target_tag}"
+        source = f"refreshed {EMU_BRANCH} ({emu_sha[:8]}) against {target_tag}"
         return patch_bytes, source, patch_version
     finally:
         git("worktree", "remove", "--force", str(worktree), check=False)
@@ -398,12 +376,6 @@ def main():
     parser.add_argument("--patch-repo-url", default=DEFAULT_PATCH_REPO_URL)
     parser.add_argument("--emu-repo-url", default=DEFAULT_EMU_REPO_URL)
     parser.add_argument(
-        "--variant",
-        choices=["803", "802", "standard"],
-        default=None,
-        help="OSCam-Emu patch variant (default: detected from oscam-emu.patch)",
-    )
-    parser.add_argument(
         "--target-tag",
         default="",
         help="Upstream OSCam tag to update to (default: latest numeric tag)",
@@ -411,7 +383,7 @@ def main():
     parser.add_argument(
         "--branch",
         default="",
-        help="Local update branch name (default: update/oscam-<tag>)",
+        help="Branch to update (default: current branch)",
     )
     parser.add_argument(
         "--force",
@@ -427,7 +399,7 @@ def main():
     current_patch_result = git("show", "HEAD:oscam-emu.patch", check=False)
     current_patch = current_patch_result.stdout if current_patch_result.returncode == 0 else ""
     current_fields = parse_patch_header(current_patch) if current_patch else {}
-    variant = args.variant or detect_variant(current_patch)
+    variant = EMU_VARIANT
     print(f"Using OSCam-Emu patch variant: {variant}")
 
     git("fetch", "--force", "--no-tags", args.upstream_url, "+refs/tags/*:refs/tags/*")
@@ -499,7 +471,10 @@ def main():
         f"post-patch local commit(s) onto {target_tag} ({target_sha[:8]})"
     )
 
-    branch = args.branch.strip() or f"update/oscam-{target_tag}"
+    current_branch = git("symbolic-ref", "--short", "HEAD", check=False).stdout.strip()
+    if not current_branch:
+        raise UpdateError("Cannot update from a detached HEAD; check out master first")
+    branch = args.branch.strip() or current_branch
     git("checkout", "-B", branch, target_sha)
     cherry_pick_commits(pre_commits, "pre-patch")
 
@@ -517,9 +492,7 @@ def main():
                 str(patch_repo),
             ]
         )
-        candidate_name = (
-            "oscam-emu.patch" if variant == "standard" else f"oscam-emu-{variant}.patch"
-        )
+        candidate_name = PATCH_FILENAME
         candidate_path = patch_repo / candidate_name
         patch_bytes = None
         patch_source = ""
@@ -549,7 +522,6 @@ def main():
             )
             patch_bytes, patch_source, patch_version = generate_refreshed_patch(
                 tmp_dir,
-                variant,
                 args.emu_repo_url,
                 target_tag,
                 target_sha,
@@ -597,8 +569,8 @@ def main():
         git("add", "-f", "oscam-emu.patch")
         commit_message = (
             "Update OSCam-Emu (oscam-emu.patch)\n\n"
-            f"Refresh emu patch to {patch_version} for OSCam {target_tag} "
-            f"({variant}) using {patch_source}.\n"
+            f"Refresh emu-803 patch to {patch_version} for OSCam {target_tag} "
+            f"using {patch_source}.\n"
         )
         git("commit", "-m", commit_message)
         cherry_pick_commits(post_commits, "post-patch")
