@@ -5075,10 +5075,21 @@ static uint32_t dvbapi_extract_sdt_string(char *buf, uint32_t buflen, const uint
 		tmpbuf[j] = '\0';
 	}
 
-	ptr_in = (const uint8_t *)tmpbuf;
-	in_bytes = cs_strlen(tmpbuf);
 	ptr_out = (uint8_t *)buf;
-	out_bytes = buflen;
+	out_bytes = buflen - 1; // keep room for the null terminator
+
+	if(iso_mode == -2)
+	{
+		// UTF-16BE contains null bytes, so convert directly from the raw input
+		// using the byte length instead of the null-terminated tmpbuf.
+		ptr_in = source + offset;
+		in_bytes = sourcelen - offset;
+	}
+	else
+	{
+		ptr_in = (const uint8_t *)tmpbuf;
+		in_bytes = cs_strlen(tmpbuf);
+	}
 
 #ifdef READ_SDT_CHARSETS
 	if(iso_mode >= -1)
