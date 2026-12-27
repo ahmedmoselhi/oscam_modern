@@ -796,6 +796,11 @@ void clear_block_delay(struct s_reader *rdr)
 
 void block_connect(struct s_reader *rdr)
 {
+#ifdef WITH_CCCAM_CFG
+	if(rdr->cccam_cfg_failures < rdr->cccam_cfg_retry_limit &&
+			++rdr->cccam_cfg_failures == rdr->cccam_cfg_retry_limit)
+		{ rdr_log(rdr, "CCcam.cfg retry limit reached; reload readers to retry"); }
+#endif
 	int32_t max_delay = rdr->tcp_reconnect_delay;
 	if(max_delay < 100)
 		{ max_delay = 100; }
@@ -819,6 +824,10 @@ void block_connect(struct s_reader *rdr)
 
 int32_t is_connect_blocked(struct s_reader *rdr)
 {
+#ifdef WITH_CCCAM_CFG
+	if(rdr->cccam_cfg_retry_limit && rdr->cccam_cfg_failures >= rdr->cccam_cfg_retry_limit)
+		{ return 1; }
+#endif
 	struct timeb cur_time;
 	cs_ftime(&cur_time);
 	int32_t diff = comp_timeb(&cur_time, &rdr->tcp_block_connect_till);

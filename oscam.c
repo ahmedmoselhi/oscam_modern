@@ -1,6 +1,7 @@
 #define MODULE_LOG_PREFIX "main"
 
 #include "globals.h"
+#include "oscam-ecm-logging.h"
 #include <getopt.h>
 
 #include "csctapi/cardreaders.h"
@@ -43,6 +44,10 @@
 #include "oscam-work.h"
 #include "reader-common.h"
 #include "module-gbox.h"
+
+#ifdef WITH_EMU
+	void add_emu_reader(void);
+#endif
 
 #ifdef WITH_SSL
 #include <openssl/crypto.h>
@@ -466,6 +471,8 @@ static void write_versionfile(bool use_stdout)
 #ifdef WITH_SIGNING
 	write_conf(WITH_SIGNING, "Binary signing support");
 #endif
+	write_conf(WITH_EMU, "Emulator support");
+	write_conf(WITH_SOFTCAM, "Built-in SoftCam.Key");
 
 	fprintf(fp, "\n");
 	write_conf(MODULE_CAMD33, "camd 3.3x");
@@ -1801,6 +1808,12 @@ const struct s_cardreader *cardreaders[] =
 #ifdef CARDREADER_STINGER
 	&cardreader_stinger,
 #endif
+#ifdef WITH_EMU
+	&cardreader_emu,
+#endif
+#ifdef WITH_CARDREADER
+	&cardreader_ecmbin,
+#endif
 
 	NULL
 };
@@ -1952,6 +1965,7 @@ int32_t main(int32_t argc, char *argv[])
 	cacheex_init_hitcache();
 	init_config();
 	init_nice();
+	ecm_logging_activate(&cfg.ecm_logging);
 #ifdef CS_CACHEEX_AIO
 	init_cw_cache();
 	init_ecm_cache();
@@ -1982,7 +1996,11 @@ int32_t main(int32_t argc, char *argv[])
 	}
 
 	init_sidtab();
+	ecmbin_reload();
 	init_readerdb();
+#ifdef WITH_EMU
+	add_emu_reader();
+#endif
 	cfg.account = init_userdb();
 	init_signal();
 	init_provid();

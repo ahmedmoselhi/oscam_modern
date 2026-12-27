@@ -3,6 +3,10 @@
 
 #define DEFAULT_NICE 99
 
+#ifdef WITH_CCCAM_CFG
+void cccam_cfg_get(struct s_cccam_cfg *options);
+#endif
+
 char *get_config_filename(char *dest, size_t destlen, const char *filename);
 
 int32_t init_config(void);
@@ -71,6 +75,7 @@ enum ftab_fn
 	FTAB_IGNCHKSMCAID          = 0x40,
 	FTAB_IGNCRCCEX4USERONLYFOR = 0x80,
 	FTAB_DOUBLECHECK           = 0x100,
+	FTAB_EMUAU                 = 0x400,
 	FTAB_CCCGBXRESHARE         = 0x200
 };
 

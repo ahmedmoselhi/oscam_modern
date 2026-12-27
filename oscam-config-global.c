@@ -1,6 +1,7 @@
 #define MODULE_LOG_PREFIX "config"
 
 #include "globals.h"
+#include "oscam-ecm-logging.h"
 #include "module-dvbapi.h"
 #include "module-gbox.h"
 #include "oscam-array.h"
@@ -460,9 +461,105 @@ void global_fixups_fn(void *UNUSED(var))
 #define OFS(X) offsetof(struct s_config, X)
 #define SIZEOF(X) sizeof(((struct s_config *)0)->X)
 
+#ifdef WITH_CCCAM_CFG
+static pthread_mutex_t cccam_cfg_lock = PTHREAD_MUTEX_INITIALIZER;
+
+// SIGHUP can reload the reader database on the thread changing these options.
+static void cccam_cfg_lock_options(sigset_t *previous)
+{
+	sigset_t blocked;
+	sigemptyset(&blocked);
+	sigaddset(&blocked, SIGHUP);
+	pthread_sigmask(SIG_BLOCK, &blocked, previous);
+	pthread_mutex_lock(&cccam_cfg_lock);
+}
+
+static void cccam_cfg_unlock_options(const sigset_t *previous)
+{
+	pthread_mutex_unlock(&cccam_cfg_lock);
+	pthread_sigmask(SIG_SETMASK, previous, NULL);
+}
+
+void cccam_cfg_get(struct s_cccam_cfg *options)
+{
+	sigset_t previous;
+	cccam_cfg_lock_options(&previous);
+	*options = cfg.cccam_cfg;
+	cccam_cfg_unlock_options(&previous);
+}
+
+static void cccam_cfg_bool_fn(const char *token, char *value, void *setting, FILE *f)
+{
+	bool *flag = setting;
+	sigset_t previous;
+	cccam_cfg_lock_options(&previous);
+	if(value)
+	{
+		if(*value && strcmp(value, "0") && strcmp(value, "1"))
+			{ fprintf(stderr, "WARNING: %s requires 0 or 1.\n", token); }
+		*flag = !strcmp(value, "1");
+	}
+	else if(*flag || cfg.http_full_cfg)
+		{ fprintf_conf(f, token, "%d\n", *flag); }
+	cccam_cfg_unlock_options(&previous);
+}
+
+static void cccam_cfg_path_fn(const char *token, char *value, void *setting, FILE *f)
+{
+	char *path = setting;
+	sigset_t previous;
+	cccam_cfg_lock_options(&previous);
+	if(value)
+	{
+		char *dir = trim(value);
+		if(strlen(dir) >= sizeof(cfg.cccam_cfg.path) || strpbrk(dir, "\r\n"))
+			{ fprintf(stderr, "WARNING: invalid %s directory.\n", token); }
+		else
+			{ cs_strncpy(path, dir, sizeof(cfg.cccam_cfg.path)); }
+	}
+	else if(*path || cfg.http_full_cfg)
+		{ fprintf_conf(f, token, "%s\n", path); }
+	cccam_cfg_unlock_options(&previous);
+}
+
+static void cccam_cfg_reconnect_fn(const char *token, char *value, void *setting, FILE *f)
+{
+	uint32_t *option = setting;
+	unsigned long max = option == &cfg.cccam_cfg.reconnect_delay ? INT32_MAX / 1000 : UINT8_MAX;
+	sigset_t previous;
+	cccam_cfg_lock_options(&previous);
+	if(value)
+	{
+		char *end;
+		unsigned long number = strtoul(value, &end, 10);
+		if(*value && (*value < '0' || *value > '9' || *end || number > max))
+			{ fprintf(stderr, "WARNING: invalid %s value.\n", token); }
+		else
+			{ *option = number; }
+	}
+	else if(*option || cfg.http_full_cfg)
+		{ fprintf_conf(f, token, "%u\n", *option); }
+	cccam_cfg_unlock_options(&previous);
+}
+#endif
+
 static const struct config_list global_opts[] =
 {
 	DEF_OPT_FIXUP_FUNC(global_fixups_fn),
+	DEF_OPT_SSTR("ecmcwlogdir", OFS(ecm_logging.record_path), "", SIZEOF(ecm_logging.record_path)),
+	DEF_OPT_UINT32("record_ecm_start_byte", OFS(ecm_logging.record_start), 0),
+	DEF_OPT_UINT32("record_ecm_end_byte", OFS(ecm_logging.record_end), 0),
+	DEF_OPT_SSTR("ecmbin_folder", OFS(ecm_logging.bin_path), "", SIZEOF(ecm_logging.bin_path)),
+	DEF_OPT_UINT32("ecmbin_start_byte", OFS(ecm_logging.bin_start), 0),
+	DEF_OPT_UINT32("ecmbin_end_byte", OFS(ecm_logging.bin_end), 0),
+#ifdef WITH_CCCAM_CFG
+	DEF_OPT_FUNC("cccam_cfg_enabled", OFS(cccam_cfg.enabled), cccam_cfg_bool_fn),
+	DEF_OPT_FUNC("cccam_cfg_path", OFS(cccam_cfg.path), cccam_cfg_path_fn),
+	DEF_OPT_FUNC("cccam_cfg_save", OFS(cccam_cfg.save), cccam_cfg_bool_fn),
+	DEF_OPT_FUNC("cccam_cfg_repetitions_forced", OFS(cccam_cfg.repetitions_forced), cccam_cfg_bool_fn),
+	DEF_OPT_FUNC("cccam_cfg_reconnect_delay", OFS(cccam_cfg.reconnect_delay), cccam_cfg_reconnect_fn),
+	DEF_OPT_FUNC("cccam_cfg_reconnect_attempts", OFS(cccam_cfg.reconnect_attempts), cccam_cfg_reconnect_fn),
+#endif
 #ifdef LEDSUPPORT
 	DEF_OPT_INT8("enableled"                       , OFS(enableled)                     , 0),
 #endif
@@ -1096,6 +1193,10 @@ static const struct config_list streamrelay_opts[] =
 	DEF_OPT_STR("stream_source_auth_password"    , OFS(stream_source_auth_password),  NULL),
 	DEF_OPT_UINT32("stream_relay_buffer_time"    , OFS(stream_relay_buffer_time),     0),
 	DEF_OPT_UINT8("stream_relay_reconnect_count" , OFS(stream_relay_reconnect_count), 0),
+#ifdef WITH_EMU
+	DEF_OPT_INT8("stream_emm_enabled"            , OFS(emu_stream_emm_enabled),       0),
+	DEF_OPT_UINT32("stream_ecm_delay"            , OFS(emu_stream_ecm_delay),         600),
+#endif
 	DEF_OPT_INT8("stream_display_client"         , OFS(stream_display_client),        0),
 	DEF_OPT_INT8("stream_reuse_client"           , OFS(stream_reuse_client),          0),
 #ifdef WEBIF
@@ -1617,6 +1718,7 @@ int32_t init_config(void)
 
 	int line = 0;
 	int valid_section = 1;
+	bool invalid_ecm_logging = false;
 	while(fgets(token, MAXLINESIZE, fp))
 	{
 		++line;
@@ -1658,6 +1760,15 @@ int32_t init_config(void)
 		*value++ = '\0';
 		char *tvalue = trim(value);
 		char *ttoken = trim(strtolower(token));
+		if(cur_section && !strcmp(cur_section->section, "global"))
+		{
+			enum ecm_option_result option = ecm_logging_option(&cfg.ecm_logging, ttoken, tvalue);
+			if(option != ECM_OPTION_OTHER)
+			{
+				invalid_ecm_logging |= option == ECM_OPTION_INVALID;
+				continue;
+			}
+		}
 		if(cur_section && !config_list_parse(cur_section->config, ttoken, tvalue, &cfg))
 		{
 			fprintf(stderr, "WARNING: %s line %d section [%s] contains unknown setting '%s=%s'\n",
@@ -1667,6 +1778,11 @@ int32_t init_config(void)
 	NULLFREE(token);
 	fclose(fp);
 	if(cur_section) { config_list_apply_fixups(cur_section->config, &cfg); }
+	if(invalid_ecm_logging || !ecm_logging_valid(&cfg.ecm_logging))
+	{
+		fprintf(stderr, "WARNING: Invalid ECM logging settings. ECM/CW logging and ECMBIN are disabled.\n");
+		memset(&cfg.ecm_logging, 0, sizeof(cfg.ecm_logging));
+	}
 	return 0;
 }
 
