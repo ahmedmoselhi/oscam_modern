@@ -1,0 +1,148 @@
+name: update oscam
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: "OSCam upstream tag to update to (empty = latest numeric tag)"
+        required: false
+        default: ""
+      emu_variant:
+        description: "OSCam-Emu patch variant to refresh and apply"
+        required: false
+        type: choice
+        default: "803"
+        options:
+          - "803"
+          - "802"
+          - "standard"
+      force:
+        description: "Refresh even if already on the latest upstream tag"
+        required: false
+        type: boolean
+        default: false
+      delivery:
+        description: "Publish update directly to master or open a pull request"
+        required: false
+        type: choice
+        default: direct
+        options:
+          - direct
+          - pull_request
+  schedule:
+    - cron: "0 4 * * *"
+
+concurrency:
+  group: update-oscam
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update OSCam and OSCam-Emu patch
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Update OSCam and refresh OSCam-Emu patch
+        id: update
+        env:
+          TARGET_TAG: ${{ inputs.target_tag }}
+          EMU_VARIANT: ${{ inputs.emu_variant }}
+          FORCE_UPDATE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "${TARGET_TAG}" ]; then
+            args+=(--target-tag "${TARGET_TAG}")
+          fi
+          if [ -n "${EMU_VARIANT}" ]; then
+            args+=(--variant "${EMU_VARIANT}")
+          fi
+          if [ "${FORCE_UPDATE}" = "true" ]; then
+            args+=(--force)
+          fi
+          python3 .github/scripts/update_oscam.py "${args[@]}"
+
+      - name: Install build prerequisites
+        if: steps.update.outputs.updated == 'true'
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y \
+            autoconf automake libtool gettext make cmake tar bzip2 gzip patch \
+            ncurses-bin gcc g++ flex bison pkg-config wget libpcsclite1 \
+            libpcsclite-dev libusb-dev libssl-dev libpnglite-dev pngquant \
+            zlib1g-dev dialog build-essential minizip libdvbcsa-dev
+
+      - name: Build updated OSCam
+        if: steps.update.outputs.updated == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          cd build
+          ../config.sh --restore --disable WITH_SOFTCAM
+          cmake ..
+          make -j"$(nproc)"
+
+      - name: Publish update
+        if: steps.update.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ steps.update.outputs.branch }}
+          TARGET_TAG: ${{ steps.update.outputs.target_tag }}
+          PATCH_VERSION: ${{ steps.update.outputs.patch_version }}
+          PATCH_SOURCE: ${{ steps.update.outputs.patch_source }}
+          DELIVERY: ${{ inputs.delivery }}
+        run: |
+          set -euo pipefail
+          DELIVERY="${DELIVERY:-direct}"
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+
+          create_pr() {
+            local existing
+            existing=$(gh pr list --head "${BRANCH}" --base master --state open \
+              --json number --jq '.[0].number // empty')
+            if [ -z "${existing}" ]; then
+              gh pr create --base master --head "${BRANCH}" \
+                --title "Update OSCam to ${TARGET_TAG} and refresh OSCam-Emu patch" \
+                --body "Automated update to upstream OSCam tag \`${TARGET_TAG}\` with refreshed OSCam-Emu patch \`${PATCH_VERSION}\` (${PATCH_SOURCE})."
+            else
+              echo "Updated existing pull request #${existing} for branch ${BRANCH}"
+            fi
+          }
+
+          if [ "${DELIVERY}" = "pull_request" ]; then
+            create_pr
+          elif git push origin "HEAD:refs/heads/master"; then
+            echo "Pushed OSCam update to master"
+            git push origin --delete "${BRANCH}" || true
+          else
+            echo "Direct push to master was rejected; opening a pull request instead"
+            create_pr
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### OSCam update"
+            echo ""
+            echo "- Updated: \`${{ steps.update.outputs.updated }}\`"
+            echo "- Target tag: \`${{ steps.update.outputs.target_tag }}\`"
+            echo "- Emu variant: \`${{ steps.update.outputs.variant }}\`"
+            echo "- Patch version: \`${{ steps.update.outputs.patch_version }}\`"
+            echo "- Patch source: \`${{ steps.update.outputs.patch_source }}\`"
+            echo "- Branch: \`${{ steps.update.outputs.branch }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
