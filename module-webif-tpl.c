@@ -538,6 +538,7 @@ static const char *tpl_getUnparsedTpl_ref(const char *name, int8_t removeHeader,
 											check_conf(WITH_SSL, ptr2);
 											check_conf(WITH_STAPI, ptr2);
 											check_conf(WITH_STAPI5, ptr2);
+											check_conf(WITH_EMU, ptr2);
 										} // for
 										if(ok == 0)
 										{

@@ -114,6 +114,13 @@
 			<TR><TD><A>Pid file:</A></TD><TD><input name="pidfile" type="text" maxlength="128" value="##PIDFILE##"></TD></TR>
 			<TR><TD><A>CW log dir:</A></TD><TD><input name="cwlogdir" type="text" maxlength="128" value="##CWLOGDIR##"></TD></TR>
 			<TR><TD><A>EMM log dir:</A></TD><TD><input name="emmlogdir" type="text" maxlength="128" value="##EMMLOGDIR##"></TD></TR>
+			<TR><TD>Ecmcw log dir:</TD><TD><input name="ecmcwlogdir" type="text" maxlength="255" value="##ECMCWLOGDIR##"></TD></TR>
+			<TR><TD>Record ecm start byte:</TD><TD><input name="record_ecm_start_byte" type="number" min="0" max="1024" value="##RECORDECMSTART##"></TD></TR>
+			<TR><TD>Record ecm end byte:</TD><TD><input name="record_ecm_end_byte" type="number" min="0" max="1024" value="##RECORDECMEND##"></TD></TR>
+			<TR><TD>Bin folder:</TD><TD><input name="ecmbin_folder" type="text" maxlength="255" value="##ECMBINFOLDER##"></TD></TR>
+			<TR><TD>Ecmbin start byte:</TD><TD><input name="ecmbin_start_byte" type="number" min="0" max="1024" value="##ECMBINSTART##"></TD></TR>
+			<TR><TD>Ecmbin end byte:</TD><TD><input name="ecmbin_end_byte" type="number" min="0" max="1024" value="##ECMBINEND##"></TD></TR>
+			<TR><TD COLSPAN="2">Byte offsets are zero-based and the end is exclusive. An empty directory disables the matching function. Reload readers to apply ECMBIN changes.</TD></TR>
 			<TR><TD><A>ECM log format:</A></TD><TD><input name="ecmfmt" type="text" maxlength="128" value="##ECMFMT##"></TD></TR>
 			<TR><TD><A>Loghistory Lines:</A></TD><TD><input name="loghistorylines" class="short" type="text" maxlength="4" value="##LOGHISTORYLINES##"></TD></TR>
 			<TR><TD><A>Syslog server:</A></TD><TD><input name="sysloghost" type="text" maxlength="128" value="##SYSLOGHOST##"></TD></TR>
@@ -135,3 +142,4 @@
 ##TPLSUPPRESSCMD08##
 ##TPLGETBLOCKEMMAUPROVID##
 ##TPLENABLELEDBIT##
+##TPLCONFIGCCCAMCFG##

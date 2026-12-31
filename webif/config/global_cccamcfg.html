@@ -1,0 +1,8 @@
+			<TR><TH COLSPAN="2">CCcam.cfg</TH></TR>
+			<TR><TD>Import:</TD><TD><select name="cccam_cfg_enabled"><option value="0" ##CCCAMCFGENABLED0##>Disabled</option><option value="1" ##CCCAMCFGENABLED1##>Enabled</option></select></TD></TR>
+			<TR><TD>Directory:</TD><TD><input name="cccam_cfg_path" type="text" maxlength="1023" value="##CCCAMCFGPATH##" placeholder="OSCam configuration directory"></TD></TR>
+			<TR><TD>Save imported readers in oscam.server:</TD><TD><select name="cccam_cfg_save"><option value="0" ##CCCAMCFGSAVE0##>No</option><option value="1" ##CCCAMCFGSAVE1##>Yes</option></select></TD></TR>
+			<TR><TD>Allow repeated entries:</TD><TD><select name="cccam_cfg_repetitions_forced"><option value="0" ##CCCAMCFGREPETITIONS0##>No</option><option value="1" ##CCCAMCFGREPETITIONS1##>Yes</option></select></TD></TR>
+			<TR><TD>CCcam reconnect delay cap (seconds):</TD><TD><input name="cccam_cfg_reconnect_delay" type="number" min="0" max="2147483" value="##CCCAMCFGDELAY##"></TD></TR>
+			<TR><TD>CCcam consecutive failures before pausing (0 = unlimited):</TD><TD><input name="cccam_cfg_reconnect_attempts" type="number" min="0" max="255" value="##CCCAMCFGATTEMPTS##"></TD></TR>
+			<TR><TD COLSPAN="2">Reload readers to apply import changes.</TD></TR>

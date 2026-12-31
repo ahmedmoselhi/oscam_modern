@@ -1,4 +1,5 @@
 #include "globals.h"
+#include "oscam-ecm-logging.h"
 
 #ifdef WITH_CARDREADER
 
@@ -15,6 +16,7 @@
 #include "reader-common.h"
 //#include "csctapi/atr.h"
 #include "csctapi/icc_async.h"
+#include "readers.h" // required by the EMU reader
 
 extern const struct s_cardsystem *cardsystems[];
 extern char *RDR_CD_TXT[];
@@ -163,6 +165,18 @@ static int32_t reader_get_cardsystem(struct s_reader *reader, ATR *atr)
 {
 	int32_t i;
 
+#ifdef WITH_EMU
+	if(reader->typ == R_EMU)
+	{
+		NULLFREE(reader->csystem_data);
+		rdr_log(reader, "found card system %s", reader_emu.desc);
+		reader->csystem = &reader_emu;
+		reader->csystem_active = true;
+		led_status_found_cardsystem();
+		return (reader->csystem_active);
+	}
+#endif
+
 	for(i = 0; cardsystems[i]; i++)
 	{
 		NULLFREE(reader->csystem_data);
@@ -195,6 +209,7 @@ static int32_t reader_get_cardsystem(struct s_reader *reader, ATR *atr)
 
 void cardreader_do_reset(struct s_reader *reader)
 {
+	if(reader->typ == R_ECMBIN) { return; }
 	reader_nullcard(reader);
 	ATR atr;
 	int32_t ret = 0;
@@ -284,6 +299,7 @@ static int32_t cardreader_device_init(struct s_reader *reader)
 
 int32_t cardreader_do_checkhealth(struct s_reader *reader)
 {
+	if(reader->typ == R_ECMBIN) { return reader->card_status == CARD_INSERTED; }
 	struct s_client *cl = reader->client;
 	if(reader_card_inserted(reader))
 	{
@@ -346,6 +362,13 @@ bool cardreader_init(struct s_reader *reader)
 	client->typ = 'r';
 	int8_t i = 0;
 	set_localhost_ip(&client->ip);
+	if(reader->typ == R_ECMBIN)
+	{
+		reader->csystem = &reader_ecmbin;
+		reader->csystem_active = true;
+		reader->card_status = CARD_INSERTED;
+		return true;
+	}
 
 	while((cardreader_device_init(reader) == 2) && i < 10)
 	{
